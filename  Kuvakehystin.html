@@ -1,0 +1,647 @@
+<!DOCTYPE html>
+<html lang="fi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Kuvakehystin</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    background: #f4f2fa;
+    color: #2d2350;
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+  }
+  .app {
+    background: #ffffff;
+    border-radius: 16px;
+    box-shadow: 0 8px 30px rgba(109, 74, 255, 0.12);
+    padding: 24px;
+    max-width: 900px;
+    width: 100%;
+  }
+
+  /* PÄÄOSIO: kuvan paikka.
+     TYHJÄ tila: jatkuva violetti reunus, 4:3 pystykuvasuhde, terävät kulmat.
+     LADATTU tila (.loaded): ei reunoja eikä täytettä, kuva käyttää koko alaa. */
+  .image-area {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+  }
+  .image-area.empty {
+    border: 2px solid #6d4aff;
+    border-radius: 0;
+    width: 100%;
+    aspect-ratio: 3 / 4;
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s;
+    color: #6d4aff;
+    font-weight: 600;
+    font-size: 1.05rem;
+  }
+  .image-area.empty:hover, .image-area.empty.dragover { background: #f1ecff; }
+  .image-area.loaded {
+    border: none;
+    border-radius: 0;
+    padding: 0;
+    min-height: 0;
+  }
+  .image-area canvas {
+    max-width: 100%;
+    max-height: 70vh;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.12);
+    display: block;
+    margin: 0 auto;
+  }
+  .image-area input { display: none; }
+
+  /* Värinvalintapainikkeet: valkoinen vasen, musta oikea */
+  .color-row {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 18px;
+    margin-top: 18px;
+    margin-bottom: 16px;
+  }
+  .color-btn {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    cursor: pointer;
+    border: 3px solid transparent;
+    transition: border-color 0.15s, transform 0.1s;
+    padding: 0;
+  }
+  .color-btn:active { transform: scale(0.94); }
+  .color-btn:disabled {
+    opacity: 0.35;
+    cursor: default;
+  }
+  .color-btn:disabled:active { transform: none; }
+  .color-btn.white { background: #ffffff; border-color: #d5cef5; }
+  .color-btn.white.selected { border-color: #6d4aff; box-shadow: 0 0 0 3px rgba(109,74,255,0.25); }
+  .color-btn.black { background: #1a1a1a; border-color: #4a4a4a; }
+  .color-btn.black.selected { border-color: #6d4aff; box-shadow: 0 0 0 3px rgba(109,74,255,0.25); }
+
+  .controls label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.9rem;
+    font-weight: 600;
+    margin-bottom: 6px;
+  }
+  .controls label span { color: #6d4aff; }
+  input[type="range"] {
+    width: 100%;
+    accent-color: #6d4aff;
+    height: 26px;
+  }
+  input[type="range"]:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+
+  /* Alakulmapainikkeet: rasti vasempaan, tallennus oikeaan kulmaan */
+  .corner-actions {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 18px;
+  }
+  .round-btn {
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    border: none;
+    padding: 0;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 4px 10px rgba(0,0,0,0.15);
+    transition: filter 0.15s, transform 0.1s;
+    font-family: inherit;
+    background: none;
+    color: #fff;
+  }
+  .round-btn:hover { filter: brightness(1.08); }
+  .round-btn:active { transform: scale(0.93); }
+  .round-btn:disabled { opacity: 0.35; cursor: default; filter: none; }
+  .round-btn:disabled:active { transform: none; }
+  .round-btn svg { display: block; }
+
+  /* Punainen pyöreä rasti (poista kuva) */
+  .round-btn.delete { background: #e03131; }
+
+  /* Violetti pyöreä tallennuspainike (sovelluksen korostusväri) */
+  .round-btn.save { background: #6d4aff; }
+
+  /* Kuvan kokoteksti napin vieressä */
+  .corner-hint {
+    font-size: 0.75rem;
+    color: #7a72a0;
+    max-width: 120px;
+    text-align: center;
+  }
+
+  /* Yhteinen perustyyli muille napeille (kysymysikkuna yms.) */
+  button:not(.round-btn):not(.color-btn) {
+    background: #6d4aff;
+    color: #fff;
+    border: none;
+    border-radius: 10px;
+    padding: 12px 22px;
+    font-size: 1rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s, transform 0.1s;
+    font-family: inherit;
+  }
+  button:not(.round-btn):not(.color-btn):hover { background: #5936e6; }
+  /* Peruuta: punainen, valkoinen teksti */
+  button.danger { background: #e03131 !important; }
+  button.danger:hover { background: #c92a2a !important; }
+  /* Hylkää: vihreä, valkoinen teksti */
+  button.success { background: #2f9e44 !important; }
+  button.success:hover { background: #2b8a3e !important; }
+
+  /* Piilotetut elementit pakotetaan pois näkyvistä */
+  .hidden { display: none !important; }
+
+  /* Varasuunnitelma-ikkuna (näytetään vain, jos automaattinen
+     tallennus ei onnistu).
+     Asettelu: kuva skaalautuu käytettävissä olevaan tilaan,
+     Sulje-rasti pysyy aina alareunassa – ei rullausta. */
+  .save-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(20, 15, 45, 0.85);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 100;
+    padding: 16px;
+    overflow: hidden;
+  }
+  .save-overlay .inner {
+    background: #fff;
+    border-radius: 14px;
+    padding: 16px;
+    max-width: 480px;
+    width: 100%;
+    height: 100%;
+    max-height: 100%;
+    overflow: hidden;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+  }
+  /* Kuva-alue vie kaiken jäljelle jäävän tilan; kuva skaalautuu sisään */
+  .save-overlay .img-wrap {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .save-overlay img {
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.25);
+    -webkit-touch-callout: default;
+  }
+  .save-overlay p { color: #2d2350; font-size: 0.95rem; margin: 6px 0; flex-shrink: 0; }
+  .save-overlay .tip { color: #7a72a0; font-size: 0.85rem; }
+  /* Sulje-rasti: punainen pyöreä nappi, kuten pääosiossa */
+  .save-overlay .close-row {
+    flex-shrink: 0;
+    display: flex;
+    justify-content: center;
+    padding-top: 10px;
+  }
+
+  /* Vahvistusikkuna: hylätäänkö muutokset?
+     Napit: Peruuta vasemmalla (punainen), Hylkää oikealla (vihreä). */
+  .confirm-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(20, 15, 45, 0.85);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 110;
+    padding: 16px;
+  }
+  .confirm-box {
+    background: #fff;
+    border-radius: 14px;
+    padding: 24px;
+    max-width: 360px;
+    width: 100%;
+    text-align: center;
+    box-shadow: 0 10px 40px rgba(0,0,0,0.3);
+  }
+  .confirm-box p {
+    font-size: 1.05rem;
+    font-weight: 600;
+    color: #2d2350;
+    margin-bottom: 20px;
+  }
+  .confirm-box .btn-row {
+    display: flex;
+    gap: 12px;
+    justify-content: center;
+  }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- PÄÄOSIO -->
+  <div class="image-area empty" id="imageArea" role="button" tabindex="0" aria-label="Avaa kuva">
+    <span id="emptyText">Klikkaa avataksesi kuva</span>
+    <canvas id="canvas" class="hidden"></canvas>
+    <input type="file" id="fileInput" accept="image/*">
+  </div>
+
+  <div class="color-row" role="group" aria-label="Kehyksen väri">
+    <button class="color-btn white selected" id="colorWhite" aria-label="Valkoinen kehys" title="Valkoinen" disabled></button>
+    <button class="color-btn black" id="colorBlack" aria-label="Musta kehys" title="Musta" disabled></button>
+  </div>
+
+  <div class="controls">
+    <label>Kehyksen leveys <span id="frameLabel">10</span></label>
+    <input type="range" id="frameSlider" min="0" max="100" value="10" step="1" disabled>
+  </div>
+
+  <!-- ALAKULMAT: punainen rasti vasen, violetti tallennus oikea -->
+  <div class="corner-actions">
+    <button id="resetBtn" class="round-btn delete"
+            aria-label="Valitse toinen kuva" title="Valitse toinen kuva" disabled>
+      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round">
+        <line x1="6" y1="6" x2="18" y2="18"></line>
+        <line x1="18" y1="6" x2="6" y2="18"></line>
+      </svg>
+    </button>
+
+    <span class="corner-hint" id="sizeHint"></span>
+
+    <button id="saveBtn" class="round-btn save"
+            aria-label="Tallenna kuva" title="Tallenna kuva" disabled>
+      <!-- Tallennuskuvake: ympyrän sisällä nuoli "levylle" -->
+      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 3v11"></path>
+        <polyline points="7.5 10.5 12 15 16.5 10.5"></polyline>
+        <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"></path>
+      </svg>
+    </button>
+  </div>
+</div>
+
+<!-- Vahvistusikkuna: hylätäänkö muutokset?
+     Peruuta vasemmalla (punainen), Hylkää oikealla (vihreä). -->
+<div class="confirm-overlay hidden" id="confirmOverlay">
+  <div class="confirm-box">
+    <p>Hylätäänkö muutokset?</p>
+    <div class="btn-row">
+      <button id="confirmNo" class="danger">Peruuta</button>
+      <button id="confirmYes" class="success">Hylkää</button>
+    </div>
+  </div>
+</div>
+
+<div class="save-overlay hidden" id="saveOverlay">
+  <div class="inner">
+    <div class="img-wrap">
+      <img id="overlayImg" alt="Kehystetty kuva">
+    </div>
+    <p class="tip">iPhone/iPad: paina kuvaa pitkään ja valitse »Tallenna kuva».</p>
+    <p class="tip">Tietokoneella: klikkaa kuvaa hiiren oikealla painikkeella ja valitse »Tallenna kuva nimellä…».</p>
+    <div class="close-row">
+      <button id="overlayClose" class="round-btn delete"
+              aria-label="Sulje" title="Sulje">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round">
+          <line x1="6" y1="6" x2="18" y2="18"></line>
+          <line x1="18" y1="6" x2="6" y2="18"></line>
+        </svg>
+      </button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  var imageArea = document.getElementById('imageArea');
+  var emptyText = document.getElementById('emptyText');
+  var fileInput = document.getElementById('fileInput');
+  var slider = document.getElementById('frameSlider');
+  var frameLabel = document.getElementById('frameLabel');
+  var canvas = document.getElementById('canvas');
+  var ctx = canvas.getContext('2d');
+  var saveBtn = document.getElementById('saveBtn');
+  var resetBtn = document.getElementById('resetBtn');
+  var saveOverlay = document.getElementById('saveOverlay');
+  var overlayImg = document.getElementById('overlayImg');
+  var overlayClose = document.getElementById('overlayClose');
+  var colorWhiteBtn = document.getElementById('colorWhite');
+  var colorBlackBtn = document.getElementById('colorBlack');
+  var sizeHint = document.getElementById('sizeHint');
+  var confirmOverlay = document.getElementById('confirmOverlay');
+  var confirmYes = document.getElementById('confirmYes');
+  var confirmNo = document.getElementById('confirmNo');
+
+  // Varmistus: ikkunat piiloon alussa
+  saveOverlay.classList.add('hidden');
+  confirmOverlay.classList.add('hidden');
+
+  var img = null;
+  var MAX_PREVIEW_DIM = 1600;
+
+  // Kehyksen väri: '#ffffff' (valkoinen, oletus) tai '#000000' (musta)
+  var frameColor = '#ffffff';
+
+  // --------- Säätimien käyttöönotto / poisto käytöstä ---------
+  function setControlsEnabled(enabled) {
+    saveBtn.disabled = !enabled;
+    resetBtn.disabled = !enabled;
+    colorWhiteBtn.disabled = !enabled;
+    colorBlackBtn.disabled = !enabled;
+    slider.disabled = !enabled;
+  }
+
+  // --------- Kuvan avaaminen (tyhjä tila: 3:4-violetti reunus) ---------
+  function openPicker() {
+    if (img) return; // kuva on jo ladattu
+    fileInput.click();
+  }
+
+  imageArea.addEventListener('click', function (e) {
+    if (e.target === canvas) return;
+    openPicker();
+  });
+  imageArea.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      openPicker();
+    }
+  });
+
+  fileInput.addEventListener('change', function () {
+    if (fileInput.files.length) loadFile(fileInput.files[0]);
+  });
+
+  // Raahaus reunusalueelle
+  ['dragover', 'dragenter'].forEach(function (ev) {
+    imageArea.addEventListener(ev, function (e) {
+      e.preventDefault();
+      imageArea.classList.add('dragover');
+    });
+  });
+  ['dragleave', 'drop'].forEach(function (ev) {
+    imageArea.addEventListener(ev, function (e) {
+      e.preventDefault();
+      imageArea.classList.remove('dragover');
+    });
+  });
+  imageArea.addEventListener('drop', function (e) {
+    if (e.dataTransfer.files.length) loadFile(e.dataTransfer.files[0]);
+  });
+
+  function loadFile(file) {
+    if (!file || !file.type || file.type.indexOf('image/') !== 0) return;
+    var url = URL.createObjectURL(file);
+    var newImg = new Image();
+    newImg.onload = function () {
+      img = newImg;
+      URL.revokeObjectURL(url);
+      // Tyhjä tila pois (reunat ja kuvasuhde poistuvat .loaded-luokalla),
+      // kuva esiin koko alalle, säätimet käyttöön
+      imageArea.classList.remove('empty');
+      imageArea.classList.add('loaded');
+      imageArea.removeAttribute('style');
+      imageArea.removeAttribute('role');
+      imageArea.removeAttribute('tabindex');
+      emptyText.classList.add('hidden');
+      canvas.classList.remove('hidden');
+      setControlsEnabled(true);
+      draw();
+      updateCache();
+    };
+    newImg.onerror = function () { URL.revokeObjectURL(url); };
+    newImg.src = url;
+  }
+
+  // --------- Skaalaus: liukusäädin 0-100 -> kehyksen prosentti 0-20 % ---------
+  // Yksi säätimen askel = 0,2 % kuvan lävistäjästä.
+  function framePct() {
+    return parseInt(slider.value, 10) * 0.2;
+  }
+
+  // Lävistäjä √(leveys² + korkeus²) – suuntariippumaton mitta
+  function diagonal() {
+    return Math.sqrt(img.naturalWidth * img.naturalWidth + img.naturalHeight * img.naturalHeight);
+  }
+
+  // --------- Esikatselu ---------
+  function draw() {
+    if (!img) return;
+    var pct = framePct();
+
+    var scale = Math.min(1, MAX_PREVIEW_DIM / Math.max(img.naturalWidth, img.naturalHeight));
+    var w = Math.round(img.naturalWidth * scale);
+    var h = Math.round(img.naturalHeight * scale);
+
+    var diagScaled = diagonal() * scale;
+    var framePx = Math.round(diagScaled * pct / 100);
+
+    canvas.width = w + framePx * 2;
+    canvas.height = h + framePx * 2;
+
+    ctx.fillStyle = frameColor;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(img, framePx, framePx, w, h);
+
+    frameLabel.textContent = slider.value;
+    sizeHint.textContent = img.naturalWidth + ' × ' + img.naturalHeight + ' px';
+  }
+
+  // --------- Täysikokoinen versio (alkuperäinen laatu) ---------
+  function renderFullSize() {
+    var pct = framePct();
+    var out = document.createElement('canvas');
+    var framePx = Math.round(diagonal() * pct / 100);
+    out.width = img.naturalWidth + framePx * 2;
+    out.height = img.naturalHeight + framePx * 2;
+    var octx = out.getContext('2d');
+    octx.fillStyle = frameColor;
+    octx.fillRect(0, 0, out.width, out.height);
+    octx.drawImage(img, framePx, framePx);
+    return out;
+  }
+
+  function outputFileName() {
+    var base = 'kuva';
+    if (fileInput.files.length && fileInput.files[0].name) {
+      base = fileInput.files[0].name.replace(/\.[^.]+$/, '');
+    }
+    return base + '-kehystetty.jpg';
+  }
+
+  // --------- Valmiiksi laskettu data ---------
+  var cachedDataUrl = null;
+  var cachedFrameValue = -1;
+  var cachedColor = null;
+  var cacheTimer = null;
+
+  function updateCache() {
+    clearTimeout(cacheTimer);
+    cacheTimer = setTimeout(function () {
+      try {
+        cachedDataUrl = renderFullSize().toDataURL('image/jpeg', 1.0);
+        cachedFrameValue = framePct();
+        cachedColor = frameColor;
+      } catch (e) { cachedDataUrl = null; }
+    }, 150);
+  }
+
+  function getDataUrl() {
+    if (cachedFrameValue === framePct() && cachedColor === frameColor && cachedDataUrl) {
+      return cachedDataUrl;
+    }
+    cachedDataUrl = renderFullSize().toDataURL('image/jpeg', 1.0);
+    cachedFrameValue = framePct();
+    cachedColor = frameColor;
+    return cachedDataUrl;
+  }
+
+  // data-URI -> File SYNKRONISESTI (pakollista iOS:n jaolle)
+  function dataUrlToFile(dataUrl, name) {
+    var byteString = atob(dataUrl.split(',')[1]);
+    var bytes = new Uint8Array(byteString.length);
+    for (var i = 0; i < byteString.length; i++) {
+      bytes[i] = byteString.charCodeAt(i);
+    }
+    return new File([bytes], name, { type: 'image/jpeg' });
+  }
+
+  // --------- Varasuunnitelma-ikkuna ---------
+  function showOverlay(dataUrl) {
+    overlayImg.src = dataUrl;
+    saveOverlay.classList.remove('hidden');
+  }
+
+  overlayClose.addEventListener('click', function () {
+    saveOverlay.classList.add('hidden');
+    overlayImg.src = '';
+  });
+
+  // --------- Kehyksen värin valinta ---------
+  function setFrameColor(color, whiteSelected) {
+    frameColor = color;
+    colorWhiteBtn.classList.toggle('selected', whiteSelected);
+    colorBlackBtn.classList.toggle('selected', !whiteSelected);
+    if (img) {
+      draw();
+      updateCache();
+    }
+  }
+
+  colorWhiteBtn.addEventListener('click', function () {
+    setFrameColor('#ffffff', true);
+  });
+  colorBlackBtn.addEventListener('click', function () {
+    setFrameColor('#000000', false);
+  });
+
+  // --------- Tallennus (JPEG, laatu 1.0) ---------
+  saveBtn.addEventListener('click', function () {
+    if (!img) return;
+
+    var dataUrl = getDataUrl();
+    var name = outputFileName();
+
+    // 1. iOS/Android: jakoikkuna -> "Tallenna kuva"
+    try {
+      var file = dataUrlToFile(dataUrl, name);
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        navigator.share({ files: [file] }).catch(function (err) {
+          if (!err || err.name !== 'AbortError') showOverlay(dataUrl);
+        });
+        return;
+      }
+    } catch (e) { /* jatka */ }
+
+    // 2. Työpöytä (Chrome/Edge): tallennusikkuna
+    if (window.showSaveFilePicker) {
+      try {
+        var file2 = dataUrlToFile(dataUrl, name);
+        window.showSaveFilePicker({
+          suggestedName: name,
+          types: [{ description: 'JPEG-kuva', accept: { 'image/jpeg': ['.jpg', '.jpeg'] } }]
+        }).then(function (handle) {
+          return handle.createWritable();
+        }).then(function (writable) {
+          return writable.write(file2).then(function () { return writable.close(); });
+        }).catch(function (err) {
+          if (!err || err.name !== 'AbortError') showOverlay(dataUrl);
+        });
+        return;
+      } catch (e) { /* jatka */ }
+    }
+
+    // 3. Varasuunnitelma
+    showOverlay(dataUrl);
+  });
+
+  // --------- Liukusäädin ---------
+  slider.addEventListener('input', function () {
+    if (!img) return;
+    draw();
+    updateCache();
+  });
+
+  // --------- Uuden kuvan valinta: vahvistus ensin ---------
+  function discardImage() {
+    img = null;
+    cachedDataUrl = null;
+    cachedFrameValue = -1;
+    cachedColor = null;
+    fileInput.value = '';
+    canvas.classList.add('hidden');
+    emptyText.classList.remove('hidden');
+    imageArea.classList.remove('loaded');
+    imageArea.classList.add('empty');
+    imageArea.setAttribute('role', 'button');
+    imageArea.setAttribute('tabindex', '0');
+    setControlsEnabled(false);
+    sizeHint.textContent = '';
+    saveOverlay.classList.add('hidden');
+  }
+
+  resetBtn.addEventListener('click', function () {
+    if (!img) return;
+    confirmOverlay.classList.remove('hidden');
+  });
+
+  confirmYes.addEventListener('click', function () {
+    confirmOverlay.classList.add('hidden');
+    discardImage();
+  });
+
+  confirmNo.addEventListener('click', function () {
+    confirmOverlay.classList.add('hidden');
+  });
+})();
+</script>
+</body>
+</html>
