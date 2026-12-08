@@ -3,7 +3,12 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Kuvakehystin">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <title>Kuvakehystin</title>
+<link id="touchIcon" rel="apple-touch-icon" href="">
+<link id="favIcon" rel="icon" href="">
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   /* Sovellus on aina yhden ruudun kokoinen: ei vieritystä */
@@ -32,9 +37,8 @@
   }
 
   /* PÄÄOSIO: kuvan paikka.
-     Joustava alue: vie jäljelle jäävän tilan, ei koskaan rullaa.
-     TYHJÄ tila: jatkuva violetti reunus, 4:3 pystykuvasuhde, terävät kulmat.
-     LADATTU tila: esikatselu skaalautuu alueen sisään. */
+     TYHJÄ tila: jatkuva violetti reunus, 3:4 pystykuvasuhde, terävät kulmat.
+     LADATTU tila: esikatselu skaalautuu alueen sisään, ei rullausta. */
   .image-area {
     flex: 1 1 auto;
     min-height: 0;
@@ -115,8 +119,8 @@
   }
 
   /* Natiivi värinvalitsin piilotetaan visuaalisesti mutta jätetään
-     toiminnalliseksi: se asetetaan läpinäkyvänä kerroksena nappinsa päälle,
-     jotta sen napauttaminen on suora käyttäjän ele (vaatimus esim. iOS:llä). */
+     toiminnalliseksi: se on läpinäkyvä kerros napin päällä, joten sen
+     napauttaminen on suora käyttäjän ele (vaatimus esim. iOS:llä). */
   .picker-wrap {
     position: relative;
     width: 44px;
@@ -159,7 +163,7 @@
     cursor: default;
   }
 
-  /* Alakulmapainikkeet: rasti vasempaan, tallennus oikeaan kulmaan */
+  /* Alakulmapainikkeet: rasti vasen, tallennus oikea */
   .corner-actions {
     display: flex;
     justify-content: space-between;
@@ -195,8 +199,7 @@
   /* Violetti pyöreä tallennuspainike (sovelluksen korostusväri) */
   .round-btn.save { background: #6d4aff; }
 
-  /* Kuvan kokotiedot napin vieressä: kaksi riviä,
-     alkuperäinen ja kehystetty koko */
+  /* Kuvan kokotiedot napin vieressä: kaksi riviä */
   .corner-hint {
     font-size: 0.78rem;
     color: #7a72a0;
@@ -229,9 +232,7 @@
   /* Piilotetut elementit pakotetaan pois näkyvistä */
   .hidden { display: none !important; }
 
-  /* Varasuunnitelma-ikkuna (näytetään vain, jos automaattinen
-     tallennus ei onnistu).
-     Asettelu: kuva skaalautuu käytettävissä olevaan tilaan,
+  /* Varasuunnitelma-ikkuna: kuva skaalautuu tilaan,
      Sulje-rasti pysyy aina alareunassa – ei rullausta. */
   .save-overlay {
     position: fixed;
@@ -257,7 +258,6 @@
     display: flex;
     flex-direction: column;
   }
-  /* Kuva-alue vie kaiken jäljelle jäävän tilan; kuva skaalautuu sisään */
   .save-overlay .img-wrap {
     flex: 1;
     min-height: 0;
@@ -274,7 +274,6 @@
   }
   .save-overlay p { color: #2d2350; font-size: 0.95rem; margin: 6px 0; flex-shrink: 0; }
   .save-overlay .tip { color: #7a72a0; font-size: 0.85rem; }
-  /* Sulje-rasti: punainen pyöreä nappi, kuten pääosiossa */
   .save-overlay .close-row {
     flex-shrink: 0;
     display: flex;
@@ -373,8 +372,7 @@
   </div>
 </div>
 
-<!-- Vahvistusikkuna: hylätäänkö muutokset?
-     Peruuta vasemmalla (punainen), Kyllä oikealla (vihreä). -->
+<!-- Vahvistusikkuna: hylätäänkö muutokset? -->
 <div class="confirm-overlay hidden" id="confirmOverlay">
   <div class="confirm-box">
     <p>Hylätäänkö muutokset?</p>
@@ -385,6 +383,7 @@
   </div>
 </div>
 
+<!-- Varasuunnitelma tallennukseen -->
 <div class="save-overlay hidden" id="saveOverlay">
   <div class="inner">
     <div class="img-wrap">
@@ -408,6 +407,52 @@
 (function () {
   'use strict';
 
+  // ==================== SOVELLUSKUVAKE ====================
+  // Kuvake piirretään canvasilla heti latauksen alussa ja asetetaan
+  // apple-touch-icon -linkkiin data-URI:na. Kun sivu lisätään Safarissa
+  // Koti-valikkoon, iOS lukee linkin ja käyttää tätä kuvaketta
+  // harmaan kirjainkuvakkeen sijaan.
+  (function makeAppIcon() {
+    var c = document.createElement('canvas');
+    c.width = 180; c.height = 180;
+    var g = c.getContext('2d');
+
+    // Vaihtoehto 1: violetti pohja + valkoinen kehystetty vaakakuva,
+    // jonka sisällä pieni maisema (aurinko ja vuoret)
+    g.fillStyle = '#6d4aff';
+    g.fillRect(0, 0, 180, 180);
+
+    // "Kuva" sisällä (valkoinen suorakulmio)
+    g.fillStyle = '#ffffff';
+    g.fillRect(48, 60, 84, 60);
+
+    // Maisema kuvan sisällä
+    g.fillStyle = '#6d4aff';
+    g.beginPath();
+    g.arc(108, 76, 7, 0, Math.PI * 2);
+    g.fill();
+    g.beginPath();
+    g.moveTo(56, 112);
+    g.lineTo(76, 84);
+    g.lineTo(90, 104);
+    g.lineTo(100, 92);
+    g.lineTo(118, 112);
+    g.closePath();
+    g.fill();
+
+    // Ulkokehys viimeiseksi, jotta se jää näkyviin maiseman yli
+    g.strokeStyle = '#ffffff';
+    g.lineWidth = 9;
+    g.strokeRect(30, 42, 120, 96);
+
+    var dataUrl = c.toDataURL('image/png');
+    var touch = document.getElementById('touchIcon');
+    var fav = document.getElementById('favIcon');
+    if (touch) touch.href = dataUrl;
+    if (fav) fav.href = dataUrl;
+  })();
+
+  // ==================== SOVELLUS ====================
   var imageArea = document.getElementById('imageArea');
   var placeholder = document.getElementById('placeholder');
   var emptyText = document.getElementById('emptyText');
@@ -439,7 +484,8 @@
   var img = null;
   var MAX_PREVIEW_DIM = 1600;
 
-  // Kehyksen väri: '#ffffff' (valkoinen, oletus), '#000000' (musta) tai mikä tahansa värinvalitsimesta valittu heksaväri
+  // Kehyksen väri: '#ffffff' (valkoinen, oletus), '#000000' (musta)
+  // tai mikä tahansa värinvalitsimesta valittu heksaväri
   var frameColor = '#ffffff';
 
   // --------- Säätimien käyttöönotto / poisto käytöstä ---------
