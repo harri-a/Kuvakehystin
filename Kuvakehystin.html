@@ -18,17 +18,14 @@
   }
   body {
     font-family: 'Segoe UI', system-ui, sans-serif;
-    background: #f4f2fa;
+    background: #fffffe;
     color: #2d2350;
     padding: 12px;
   }
+  /* Yhtenäinen tausta – ei korttia */
   .app {
-    background: #ffffff;
-    border-radius: 16px;
-    box-shadow: 0 8px 30px rgba(109, 74, 255, 0.12);
-    padding: 16px;
-    max-width: 900px;
     width: 100%;
+    max-width: 900px;
     margin: 0 auto;
     height: 100%;
     display: flex;
@@ -36,20 +33,10 @@
     overflow: hidden;
   }
 
-  /* Kuvan kokotiedot kuvan yläpuolella */
-  .size-info {
-    display: flex;
-    justify-content: space-between;
-    font-size: 0.8rem;
-    color: #7a72a0;
-    padding: 0 4px 10px;
-    flex-shrink: 0;
-  }
-  .size-info .val { color: #2d2350; font-weight: 600; }
-
   /* PÄÄOSIO: kuvan paikka.
      TYHJÄ tila: jatkuva violetti reunus, 3:4 pystykuvasuhde, terävät kulmat.
-     LADATTU tila: esikatselu skaalautuu alueen sisään, ei rullausta. */
+     LADATTU tila: esikatselu skaalautuu alueen sisään, ei rullausta.
+     Klikkaus vaihtaa kuvan uuteen. */
   .image-area {
     flex: 1 1 auto;
     min-height: 0;
@@ -74,13 +61,14 @@
     font-size: 1.05rem;
   }
   .image-area .placeholder:hover,
-  .image-area.dragover .placeholder { background: #f1ecff; }
+  .image-area.dragover .placeholder { background: #e9e2ff; }
   .image-area canvas {
     max-width: 100%;
     max-height: 100%;
     box-shadow: 0 4px 14px rgba(0,0,0,0.12);
     display: block;
     margin: 0 auto;
+    cursor: pointer;
   }
   .image-area input { display: none; }
 
@@ -146,7 +134,7 @@
   }
   .picker-wrap input[type="color"]:disabled { cursor: default; }
 
-  /* Tekstitila: kytkin + tekstin värit vierekkäin */
+  /* Tekstitila: kytkin (+ Ei saatavilla -merkintä) ja tekstin värit vierekkäin */
   .text-top {
     display: flex;
     align-items: center;
@@ -161,6 +149,12 @@
     gap: 8px;
     font-size: 0.85rem;
     font-weight: 600;
+  }
+  .unavailable {
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: #e03131;
+    margin-left: 4px;
   }
   .switch {
     position: relative;
@@ -375,18 +369,12 @@
 <body>
 <div class="app">
 
-  <!-- Kuvan kokotiedot kuvan yläpuolella -->
-  <div class="size-info" id="sizeInfo">
-    <span>Alkuperäinen <span class="val" id="origSize">–</span></span>
-    <span>Kehystetty <span class="val" id="framedSize">–</span></span>
-  </div>
-
-  <!-- PÄÄOSIO -->
+  <!-- PÄÄOSIO: klikkaus avaa uuden kuvan (tilalle tai aluksi) -->
   <div class="image-area" id="imageArea" role="button" tabindex="0" aria-label="Avaa kuva">
     <div class="placeholder" id="placeholder">
       <span id="emptyText">Klikkaa avataksesi kuva</span>
     </div>
-    <canvas id="canvas" class="hidden"></canvas>
+    <canvas id="canvas" class="hidden" title="Vaihda kuva"></canvas>
     <input type="file" id="fileInput" accept="image/*">
   </div>
 
@@ -419,8 +407,10 @@
           <span class="track"></span>
           <span class="thumb"></span>
         </label>
+        <span class="unavailable hidden" id="exifUnavailable">Ei saatavilla</span>
       </div>
-      <div class="dots" role="group" aria-label="Tekstin väri" style="margin-bottom: 0;">
+      <!-- Väri- ja kokosäätimet piilotetaan, jos exif-dataa ei ole -->
+      <div class="dots" role="group" aria-label="Tekstin väri" style="margin-bottom: 0;" id="textColorRow">
         <button class="dot auto selected" id="textAuto" title="Automaattinen (kontrasti kehyksen väriin)" disabled>AUTO</button>
         <div class="picker-wrap">
           <button class="dot picker" id="textPicker" aria-label="Valitse oma tekstiväri" title="Valitse oma tekstiväri" disabled>
@@ -433,8 +423,10 @@
         </div>
       </div>
     </div>
-    <div class="slider-label">Tekstin koko <span id="textSizeLabel">10</span></div>
-    <input type="range" id="textSizeSlider" min="4" max="30" value="10" step="1" disabled>
+    <div id="textSizeRow">
+      <div class="slider-label">Tekstin koko <span id="textSizeLabel">12</span></div>
+      <input type="range" id="textSizeSlider" min="4" max="30" value="12" step="1" disabled>
+    </div>
   </div>
 
   <!-- Alatyökalurivi -->
@@ -553,14 +545,14 @@
   var confirmYes = document.getElementById('confirmYes');
   var confirmNo = document.getElementById('confirmNo');
 
-  var origSizeEl = document.getElementById('origSize');
-  var framedSizeEl = document.getElementById('framedSize');
-
   var modeFrame = document.getElementById('modeFrame');
   var modeText = document.getElementById('modeText');
   var panelFrame = document.getElementById('panelFrame');
   var panelText = document.getElementById('panelText');
   var textBadge = document.getElementById('textBadge');
+  var exifUnavailable = document.getElementById('exifUnavailable');
+  var textColorRow = document.getElementById('textColorRow');
+  var textSizeRow = document.getElementById('textSizeRow');
 
   var frameSlider = document.getElementById('frameSlider');
   var frameLabel = document.getElementById('frameLabel');
@@ -588,9 +580,16 @@
   var exifData = null;
   var state = {
     exifOn: false,
-    textSize: 10,                        // liukusäädin 4–30
+    textSize: 12,                        // oletus 12
     textColorMode: 'auto'
   };
+
+  // Onko kuvassa lainkaan exif-tietoja?
+  function hasAnyExif() {
+    if (!exifData) return false;
+    return !!(exifData.focal || exifData.aperture ||
+              exifData.exposure || exifData.iso);
+  }
 
   // ==================== EXIF-JÄSENNYS (JPEG, ilman kirjastoa) ====================
   function parseExif(buffer) {
@@ -664,11 +663,12 @@
     return (Object.keys(out).length ? out : null);
   }
 
-  function formatDateTime(s) {
+  // Päivämäärä ilman kellonaikaa
+  function formatDate(s) {
     if (!s) return '-';
-    var mt = /^(\d{4}):(\d{2}):(\d{2}) (\d{2}):(\d{2})(?::(\d{2}))?$/.exec(s);
-    if (!mt) return s;
-    return mt[3] + '.' + mt[2] + '.' + mt[1] + ' ' + mt[4] + ':' + mt[5];
+    var mt = /^(\d{4}):(\d{2}):(\d{2})/.exec(s);
+    if (!mt) return '-';
+    return mt[3] + '.' + mt[2] + '.' + mt[1];
   }
 
   // ==================== SÄÄTIMET ====================
@@ -686,23 +686,28 @@
   }
 
   // Teksti-tila: kytkin aktivoituu kuvan latautuessa,
-  // muut tekstin säätimet vasta kun kytkin on päällä.
+  // muut tekstin säätimet vasta kun kytkin on päällä JA
+  // exif-dataa on olemassa.
   function setTextToggleEnabled(enabled) {
-    exifToggle.disabled = !enabled;
+    exifToggle.disabled = !enabled || !hasAnyExif();
     panelText.classList.toggle('disabled-all', !enabled);
-    syncTextAdjustEnabled();
+    syncTextUi();
   }
 
-  function syncTextAdjustEnabled() {
-    var on = state.exifOn && !exifToggle.disabled;
+  function syncTextUi() {
+    var available = hasAnyExif();
+    var on = state.exifOn && available && !exifToggle.disabled;
+
+    exifUnavailable.classList.toggle('hidden', available);
+    textColorRow.classList.toggle('hidden', !available);
+    textSizeRow.classList.toggle('hidden', !available);
+
     textSizeSlider.disabled = !on;
     textAutoBtn.disabled = !on;
     textColorInput.disabled = !on;
     textPickerBtn.disabled = !on;
-  }
 
-  function updateTextBadge() {
-    textBadge.classList.toggle('on', state.exifOn);
+    textBadge.classList.toggle('on', state.exifOn && available);
   }
 
   // ==================== TILAN VAIHTO ====================
@@ -715,16 +720,14 @@
   modeFrame.addEventListener('click', function () { selectMode(true); });
   modeText.addEventListener('click', function () { selectMode(false); });
 
-  // ==================== KUVAN AVAAMINEN ====================
+  // ==================== KUVAN AVAAMINEN / VAIHTAMINEN ====================
+  // Klikkaus avaa aina tiedostonvalinnan: ensimmäistä kuvaa
+  // ladattaessa tai olemassa olevan kuvan tilalle.
   function openPicker() {
-    if (img) return;
     fileInput.click();
   }
 
-  imageArea.addEventListener('click', function (e) {
-    if (e.target === canvas) return;
-    openPicker();
-  });
+  imageArea.addEventListener('click', openPicker);
   imageArea.addEventListener('keydown', function (e) {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
@@ -759,29 +762,30 @@
     newImg.onload = function () {
       img = newImg;
       URL.revokeObjectURL(url);
-      // Exif luetaan alkuperäisestä tiedostodatasta (vain JPEG)
+      // Exif luetaan aina uudelleen (vain JPEG)
       if (file.type === 'image/jpeg') {
         file.arrayBuffer().then(function (buf) {
           exifData = parseExif(buf);
-          updateTextBadge();
-          draw();
-          updateCache();
-        }).catch(function () { exifData = null; updateTextBadge(); });
+          afterExifLoaded();
+        }).catch(function () { exifData = null; afterExifLoaded(); });
       } else {
         exifData = null;
-        updateTextBadge();
+        afterExifLoaded();
       }
-      placeholder.classList.add('hidden');
-      imageArea.removeAttribute('role');
-      imageArea.removeAttribute('tabindex');
-      canvas.classList.remove('hidden');
-      setFrameControlsEnabled(true);
-      setTextToggleEnabled(true);
-      draw();
-      updateCache();
     };
     newImg.onerror = function () { URL.revokeObjectURL(url); };
     newImg.src = url;
+  }
+
+  function afterExifLoaded() {
+    placeholder.classList.add('hidden');
+    imageArea.removeAttribute('role');
+    imageArea.removeAttribute('tabindex');
+    canvas.classList.remove('hidden');
+    setFrameControlsEnabled(true);
+    setTextToggleEnabled(true);
+    draw();
+    updateCache();
   }
 
   // ==================== MITAT ====================
@@ -815,7 +819,7 @@
     return '1/' + Math.round(1 / v) + 's';
   }
 
-  // Puuttuva tieto näkyy viivana "-"
+  // Puuttuva yksittäinen tieto näkyy viivana "-"
   function exifItems() {
     var ed = exifData || {};
     return [
@@ -827,13 +831,10 @@
   }
 
   function drawExifText(g, W, H, fp) {
-    if (!state.exifOn || fp < 4) return;
+    if (!state.exifOn || !hasAnyExif() || fp < 4) return;
 
     var items = exifItems();
 
-    // Tekstin koko riippuu vain liukusäätimestä ja kuvan koosta
-    // (lävistäjästä) – EI kehyksen paksuudesta. Rajattu kehyksen
-    // sisään mahtuvaksi, ettei teksti vuoda kuvan päälle.
     var diag = Math.sqrt(W * W + H * H);
     var fs = diag * 0.0124 * (state.textSize / 10);
     fs = Math.min(fs, fp * 1.15);
@@ -843,12 +844,11 @@
     g.fillStyle = effectiveTextColor();
     g.textBaseline = 'middle';
 
-    // Yläreuna: alkaa samasta kohdasta kuin alareunan ensimmäinen
-    // (polttoväli) kenttä – sama vasen reuna.
+    // Yläreuna: alkaa samasta kohdasta kuin alareunan ensimmäinen kenttä
     var slot = W / items.length;
     var firstItemLeft = fp + slot / 2 - g.measureText(items[0]).width / 2;
     g.textAlign = 'left';
-    g.fillText(formatDateTime(exifData ? exifData.dateTime : ''), firstItemLeft, fp / 2);
+    g.fillText(formatDate(exifData ? exifData.dateTime : ''), firstItemLeft, fp / 2);
 
     // Alareuna tasaisin välein
     g.textAlign = 'center';
@@ -877,11 +877,6 @@
 
     frameLabel.textContent = frameSlider.value;
     textSizeLabel.textContent = textSizeSlider.value;
-
-    origSizeEl.textContent = img.naturalWidth + ' × ' + img.naturalHeight;
-    var fpf = framePxFull(pct);
-    framedSizeEl.textContent =
-      (img.naturalWidth + fpf * 2) + ' × ' + (img.naturalHeight + fpf * 2);
   }
 
   // ==================== TÄYSIKOKOINEN VERSIO ====================
@@ -1002,11 +997,9 @@
   });
 
   // ==================== EXIF-TEKSTI ====================
-  // Kytkin päälle -> muut tekstin säätimet aktivoituvat
   exifToggle.addEventListener('change', function () {
     state.exifOn = exifToggle.checked;
-    updateTextBadge();
-    syncTextAdjustEnabled();
+    syncTextUi();
     draw();
     updateCache();
   });
@@ -1087,7 +1080,6 @@
     cachedDataUrl = null;
     cachedKey = '';
     fileInput.value = '';
-    // Exif-tila palautetaan oletukseen (pois)
     state.exifOn = false;
     exifToggle.checked = false;
     canvas.classList.add('hidden');
@@ -1097,9 +1089,6 @@
     setFrameControlsEnabled(false);
     setTextToggleEnabled(false);
     selectMode(true);
-    updateTextBadge();
-    origSizeEl.textContent = '–';
-    framedSizeEl.textContent = '–';
     saveOverlay.classList.add('hidden');
   }
 
