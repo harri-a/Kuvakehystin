@@ -18,13 +18,12 @@
   }
   body {
     font-family: 'Segoe UI', system-ui, sans-serif;
-    background: #fffffe;
+    background: #fafafa;
     color: #2d2350;
     padding: 12px;
   }
   /* Yhtenäinen tausta – ei korttia, mutta sama sisäreunojen
-     väli (16 px) kuin kortilla oli, joten elementit pysyvät
-     tutuissa kohdissaan. */
+     väli (16 px) kuin kortilla oli. */
   .app {
     width: 100%;
     max-width: 900px;
@@ -188,7 +187,56 @@
   .switch input:checked ~ .thumb { left: 23px; }
   .switch input:disabled { cursor: default; }
 
-  /* Liukusäätimet */
+  /* Liukusäätimet: oma raide ilman selaimen
+     vaaleaa "kehyshaamua" ympäriltä – tausta on läpinäkyvä. */
+  input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 26px;
+    background: transparent;
+    cursor: pointer;
+  }
+  input[type="range"]:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+  input[type="range"]::-webkit-slider-runnable-track {
+    height: 5px;
+    border-radius: 3px;
+    background: linear-gradient(to right,
+      #6d4aff 0%, #6d4aff var(--pct, 10%),
+      #ddd6f3 var(--pct, 10%), #ddd6f3 100%);
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 22px; height: 22px;
+    border-radius: 50%;
+    background: #fff;
+    border: 2px solid #6d4aff;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.25);
+    margin-top: -8.5px;
+  }
+  input[type="range"]:disabled::-webkit-slider-thumb { border-color: #9a92c0; }
+  input[type="range"]::-moz-range-track {
+    height: 5px;
+    border-radius: 3px;
+    background: #ddd6f3;
+  }
+  input[type="range"]::-moz-range-progress {
+    height: 5px;
+    border-radius: 3px;
+    background: #6d4aff;
+  }
+  input[type="range"]::-moz-range-thumb {
+    width: 18px; height: 18px;
+    border-radius: 50%;
+    background: #fff;
+    border: 2px solid #6d4aff;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.25);
+  }
+  input[type="range"]:disabled::-moz-range-thumb { border-color: #9a92c0; }
+
   .slider-label {
     display: flex;
     justify-content: space-between;
@@ -197,15 +245,6 @@
     padding: 0 4px;
   }
   .slider-label span { color: #6d4aff; }
-  input[type="range"] {
-    width: 100%;
-    accent-color: #6d4aff;
-    height: 26px;
-  }
-  input[type="range"]:disabled {
-    opacity: 0.4;
-    cursor: default;
-  }
 
   /* Alatyökalurivi: hylkää | kehys | teksti | tallenna */
   .toolbar {
@@ -336,7 +375,7 @@
     padding-top: 10px;
   }
 
-  /* Vahvistusikkuna */
+  /* Vahvistusikkuna – tausta samalla #fafafa -värillä */
   .confirm-overlay {
     position: fixed;
     inset: 0;
@@ -348,7 +387,7 @@
     padding: 16px;
   }
   .confirm-box {
-    background: #fff;
+    background: #fafafa;
     border-radius: 14px;
     padding: 24px;
     max-width: 360px;
@@ -593,6 +632,19 @@
     return !!(exifData.focal || exifData.aperture ||
               exifData.exposure || exifData.iso);
   }
+
+  // ==================== LIUKUSÄÄTIMEN TÄYTTÖOSA ====================
+  // Päivitetään --pct-muuttuja, josta CSS gradientti piirtää
+  // violetin täytön (Webkit; Firefox hoitaa progress-osan itse).
+  function updateSliderFill(sl) {
+    var min = parseFloat(sl.min);
+    var max = parseFloat(sl.max);
+    var v = parseFloat(sl.value);
+    var pct = ((v - min) / (max - min)) * 100;
+    sl.style.setProperty('--pct', pct + '%');
+  }
+  updateSliderFill(frameSlider);
+  updateSliderFill(textSizeSlider);
 
   // ==================== EXIF-JÄSENNYS (JPEG, ilman kirjastoa) ====================
   function parseExif(buffer) {
@@ -994,6 +1046,7 @@
 
   // ==================== KEHYKSEN LEVEYS ====================
   frameSlider.addEventListener('input', function () {
+    updateSliderFill(frameSlider);
     if (!img) return;
     draw();
     updateCache();
@@ -1008,6 +1061,7 @@
   });
 
   textSizeSlider.addEventListener('input', function () {
+    updateSliderFill(textSizeSlider);
     state.textSize = parseInt(textSizeSlider.value, 10);
     draw();
     updateCache();
