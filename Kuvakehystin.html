@@ -22,8 +22,7 @@
     color: #2d2350;
     padding: 12px;
   }
-  /* Yhtenäinen tausta – ei korttia, mutta sama sisäreunojen
-     väli (16 px) kuin kortilla oli. */
+  /* Yhtenäinen tausta – ei korttia, sama sisäreunojen väli (16 px) */
   .app {
     width: 100%;
     max-width: 900px;
@@ -136,21 +135,28 @@
   }
   .picker-wrap input[type="color"]:disabled { cursor: default; }
 
-  /* Tekstitila: kytkin (+ Ei saatavilla -merkintä) ja tekstin värit vierekkäin */
-  .text-top {
+  /* Tekstitila: Pvm- ja Arvot-kytkimet vasemmalla,
+     tekstin väripainikkeet oikealla – samalla rivillä */
+  .control-row {
     display: flex;
     align-items: center;
-    justify-content: center;
-    gap: 26px;
+    justify-content: space-between;
+    gap: 14px;
     margin-bottom: 10px;
     flex-wrap: wrap;
   }
-  .toggle-mini {
+  .toggles {
     display: flex;
     align-items: center;
-    gap: 8px;
-    font-size: 0.85rem;
-    font-weight: 600;
+    gap: 16px;
+  }
+  .mini-toggle {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: #2d2350;
   }
   .unavailable {
     font-size: 0.78rem;
@@ -158,10 +164,12 @@
     color: #e03131;
     margin-left: 4px;
   }
+
+  /* PIENET KYTKIMET */
   .switch {
     position: relative;
-    width: 48px;
-    height: 28px;
+    width: 36px;
+    height: 21px;
     flex-shrink: 0;
   }
   .switch input {
@@ -170,21 +178,21 @@
   }
   .switch .track {
     position: absolute; inset: 0;
+    border-radius: 11px;
     background: #cfc8ea;
-    border-radius: 14px;
     transition: background 0.15s;
   }
   .switch .thumb {
     position: absolute;
     top: 3px; left: 3px;
-    width: 22px; height: 22px;
+    width: 15px; height: 15px;
     background: #fff;
     border-radius: 50%;
-    box-shadow: 0 1px 4px rgba(0,0,0,0.25);
+    box-shadow: 0 1px 3px rgba(0,0,0,0.2);
     transition: left 0.15s;
   }
   .switch input:checked ~ .track { background: #6d4aff; }
-  .switch input:checked ~ .thumb { left: 23px; }
+  .switch input:checked ~ .thumb { left: 18px; }
   .switch input:disabled { cursor: default; }
 
   /* Liukusäätimet: oma raide ilman selaimen
@@ -441,16 +449,28 @@
 
   <!-- TEKSTI-tilan säätimet -->
   <div class="panel disabled-all" id="panelText">
-    <div class="text-top">
-      <div class="toggle-mini">
-        Exif-teksti
-        <label class="switch">
-          <input type="checkbox" id="exifToggle">
-          <span class="track"></span>
-          <span class="thumb"></span>
-        </label>
+    <!-- Pvm- ja Arvot-kytkimet vasemmalla, väripainikkeet oikealla -->
+    <div class="control-row" id="textControlRow">
+      <div class="toggles">
+        <div class="mini-toggle">
+          Pvm
+          <label class="switch">
+            <input type="checkbox" id="dateToggle">
+            <span class="track"></span>
+            <span class="thumb"></span>
+          </label>
+        </div>
+        <div class="mini-toggle">
+          Arvot
+          <label class="switch">
+            <input type="checkbox" id="valuesToggle">
+            <span class="track"></span>
+            <span class="thumb"></span>
+          </label>
+        </div>
         <span class="unavailable hidden" id="exifUnavailable">Ei saatavilla</span>
       </div>
+
       <!-- Väri- ja kokosäätimet piilotetaan, jos exif-dataa ei ole -->
       <div class="dots" role="group" aria-label="Tekstin väri" style="margin-bottom: 0;" id="textColorRow">
         <button class="dot auto selected" id="textAuto" title="Automaattinen (kontrasti kehyksen väriin)" disabled>AUTO</button>
@@ -604,7 +624,8 @@
   var framePlusIcon = document.getElementById('framePlusIcon');
   var frameColorInput = document.getElementById('frameColorInput');
 
-  var exifToggle = document.getElementById('exifToggle');
+  var dateToggle = document.getElementById('dateToggle');
+  var valuesToggle = document.getElementById('valuesToggle');
   var textSizeSlider = document.getElementById('textSizeSlider');
   var textSizeLabel = document.getElementById('textSizeLabel');
   var textAutoBtn = document.getElementById('textAuto');
@@ -621,8 +642,9 @@
   var frameColor = '#ffffff';
   var exifData = null;
   var state = {
-    exifOn: false,
-    textSize: 12,                        // oletus 12
+    showDate: false,                      // yläreunan päivämäärä
+    showValues: false,                    // alareunan neljä arvoa
+    textSize: 12,                         // oletus 12
     textColorMode: 'auto'
   };
 
@@ -633,9 +655,12 @@
               exifData.exposure || exifData.iso);
   }
 
+  // Onko kumpikaan teksti päällä?
+  function anyTextOn() {
+    return state.showDate || state.showValues;
+  }
+
   // ==================== LIUKUSÄÄTIMEN TÄYTTÖOSA ====================
-  // Päivitetään --pct-muuttuja, josta CSS gradientti piirtää
-  // violetin täytön (Webkit; Firefox hoitaa progress-osan itse).
   function updateSliderFill(sl) {
     var min = parseFloat(sl.min);
     var max = parseFloat(sl.max);
@@ -740,19 +765,21 @@
     panelFrame.classList.toggle('disabled-all', !enabled);
   }
 
-  // Teksti-tila: kytkin aktivoituu kuvan latautuessa,
-  // muut tekstin säätimet vasta kun kytkin on päällä JA
-  // exif-dataa on olemassa.
-  function setTextToggleEnabled(enabled) {
-    exifToggle.disabled = !enabled || !hasAnyExif();
+  // Teksti-tila: kytkimet aktivoituvat kuvan latautuessa,
+  // muut tekstin säätimet vasta kun jompikumpi kytkin on
+  // päällä JA exif-dataa on olemassa.
+  function setTextControlsEnabled(enabled) {
+    dateToggle.disabled = !enabled || !hasAnyExif();
+    valuesToggle.disabled = !enabled || !hasAnyExif();
     panelText.classList.toggle('disabled-all', !enabled);
     syncTextUi();
   }
 
   function syncTextUi() {
     var available = hasAnyExif();
-    var on = state.exifOn && available && !exifToggle.disabled;
+    var on = anyTextOn() && available;
 
+    // "Ei saatavilla" -merkintä ja säätimien piilotus
     exifUnavailable.classList.toggle('hidden', available);
     textColorRow.classList.toggle('hidden', !available);
     textSizeRow.classList.toggle('hidden', !available);
@@ -762,7 +789,7 @@
     textColorInput.disabled = !on;
     textPickerBtn.disabled = !on;
 
-    textBadge.classList.toggle('on', state.exifOn && available);
+    textBadge.classList.toggle('on', on);
   }
 
   // ==================== TILAN VAIHTO ====================
@@ -838,7 +865,7 @@
     imageArea.removeAttribute('tabindex');
     canvas.classList.remove('hidden');
     setFrameControlsEnabled(true);
-    setTextToggleEnabled(true);
+    setTextControlsEnabled(true);
     draw();
     updateCache();
   }
@@ -886,7 +913,7 @@
   }
 
   function drawExifText(g, W, H, fp) {
-    if (!state.exifOn || !hasAnyExif() || fp < 4) return;
+    if (!anyTextOn() || !hasAnyExif() || fp < 4) return;
 
     var items = exifItems();
 
@@ -899,16 +926,22 @@
     g.fillStyle = effectiveTextColor();
     g.textBaseline = 'middle';
 
-    // Yläreuna: alkaa samasta kohdasta kuin alareunan ensimmäinen kenttä
+    // Yläreunan päivämäärä: alkaa samasta kohdasta kuin alareunan
+    // ensimmäinen kenttä (sama sijainti riippumatta siitä, onko
+    // arvorivi näkyvissä vai ei).
     var slot = W / items.length;
     var firstItemLeft = fp + slot / 2 - g.measureText(items[0]).width / 2;
-    g.textAlign = 'left';
-    g.fillText(formatDate(exifData ? exifData.dateTime : ''), firstItemLeft, fp / 2);
+    if (state.showDate) {
+      g.textAlign = 'left';
+      g.fillText(formatDate(exifData ? exifData.dateTime : ''), firstItemLeft, fp / 2);
+    }
 
-    // Alareuna tasaisin välein
-    g.textAlign = 'center';
-    for (var i = 0; i < items.length; i++) {
-      g.fillText(items[i], fp + slot * i + slot / 2, H + fp + fp / 2);
+    // Alareunan arvot tasaisin välein
+    if (state.showValues) {
+      g.textAlign = 'center';
+      for (var i = 0; i < items.length; i++) {
+        g.fillText(items[i], fp + slot * i + slot / 2, H + fp + fp / 2);
+      }
     }
   }
 
@@ -963,7 +996,8 @@
   var cacheTimer = null;
 
   function exifKey() {
-    return [state.exifOn ? 1 : 0, state.textSize, state.textColorMode,
+    return [state.showDate ? 1 : 0, state.showValues ? 1 : 0,
+            state.textSize, state.textColorMode,
             state.textColorMode === 'custom' ? textColorInput.value : '',
             exifData ? JSON.stringify(exifData) : ''].join('|');
   }
@@ -1052,9 +1086,16 @@
     updateCache();
   });
 
-  // ==================== EXIF-TEKSTI ====================
-  exifToggle.addEventListener('change', function () {
-    state.exifOn = exifToggle.checked;
+  // ==================== PVM- JA ARVOT-KYTKIMET ====================
+  dateToggle.addEventListener('change', function () {
+    state.showDate = dateToggle.checked;
+    syncTextUi();
+    draw();
+    updateCache();
+  });
+
+  valuesToggle.addEventListener('change', function () {
+    state.showValues = valuesToggle.checked;
     syncTextUi();
     draw();
     updateCache();
@@ -1137,14 +1178,17 @@
     cachedDataUrl = null;
     cachedKey = '';
     fileInput.value = '';
-    state.exifOn = false;
-    exifToggle.checked = false;
+    // Kytkimet palautetaan oletukseen (molemmat pois)
+    state.showDate = false;
+    state.showValues = false;
+    dateToggle.checked = false;
+    valuesToggle.checked = false;
     canvas.classList.add('hidden');
     placeholder.classList.remove('hidden');
     imageArea.setAttribute('role', 'button');
     imageArea.setAttribute('tabindex', '0');
     setFrameControlsEnabled(false);
-    setTextToggleEnabled(false);
+    setTextControlsEnabled(false);
     selectMode(true);
     saveOverlay.classList.add('hidden');
   }
