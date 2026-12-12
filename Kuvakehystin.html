@@ -71,21 +71,87 @@
     margin: 0 auto;
     cursor: pointer;
   }
-  .image-area input { display: none; }
+  .image-area input[type="file"] { display: none; }
 
-  /* Säädinpaneelit */
-  .panel { display: none; }
-  .panel.visible { display: block; }
+  /* Säädinalue: molemmat paneelit samaan ruudukkopaikkaan,
+     joten alueen korkeus pysyy aina samana – kuva-ala ei
+     muutu tilan eikä exif-tilan vaihtuessa. */
+  .controls-stack {
+    display: grid;
+    margin-top: 12px;
+    flex-shrink: 0;
+  }
+  .panel {
+    grid-area: 1 / 1;
+    visibility: hidden;
+  }
+  .panel.visible { visibility: visible; }
   .panel.disabled-all { opacity: 0.35; pointer-events: none; }
-  .panel { margin-top: 12px; flex-shrink: 0; }
+
+  /* Oma teksti -rivi: kytkin + tekstinsyöttökenttä */
+  .own-text-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 10px;
+    flex-wrap: wrap;
+  }
+  .mini-toggle {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: #2d2350;
+    flex-shrink: 0;
+  }
+  .text-input {
+    flex: 1 1 auto;
+    min-width: 120px;
+    border: 2px solid #d5cef5;
+    border-radius: 10px;
+    padding: 8px 12px;
+    font-family: inherit;
+    font-size: 0.85rem;
+    color: #2d2350;
+    background: #ffffff;
+    outline: none;
+    transition: border-color 0.15s, opacity 0.15s;
+  }
+  .text-input:focus { border-color: #6d4aff; }
+  .text-input::placeholder { color: #b7aeda; }
+  .text-input:disabled {
+    opacity: 0.35;
+    cursor: default;
+  }
+
+  /* Pvm/Arvot-kytkimet + väripainikkeet samalla rivillä */
+  .control-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    margin-bottom: 10px;
+    flex-wrap: wrap;
+  }
+  .toggles {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+
+  /* Kun exif-dataa ei ole: kytkinnan punainen yliviivattu
+     teksti harmaalla pohjalla – rivit pysyvät paikallaan. */
+  .mini-toggle.na {
+    color: #e03131;
+    text-decoration: line-through;
+  }
 
   /* Väripainikkeet */
   .dots {
     display: flex;
     align-items: center;
-    justify-content: center;
     gap: 14px;
-    margin-bottom: 10px;
   }
   .dot {
     width: 44px; height: 44px;
@@ -135,36 +201,6 @@
   }
   .picker-wrap input[type="color"]:disabled { cursor: default; }
 
-  /* Tekstitila: Pvm- ja Arvot-kytkimet vasemmalla,
-     tekstin väripainikkeet oikealla – samalla rivillä */
-  .control-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 14px;
-    margin-bottom: 10px;
-    flex-wrap: wrap;
-  }
-  .toggles {
-    display: flex;
-    align-items: center;
-    gap: 16px;
-  }
-  .mini-toggle {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 0.78rem;
-    font-weight: 700;
-    color: #2d2350;
-  }
-  .unavailable {
-    font-size: 0.78rem;
-    font-weight: 600;
-    color: #e03131;
-    margin-left: 4px;
-  }
-
   /* PIENET KYTKIMET */
   .switch {
     position: relative;
@@ -194,6 +230,8 @@
   .switch input:checked ~ .track { background: #6d4aff; }
   .switch input:checked ~ .thumb { left: 18px; }
   .switch input:disabled { cursor: default; }
+  /* Estetty kytkin harmaana */
+  .switch input:disabled ~ .track { background: #dcd6ee; }
 
   /* Liukusäätimet: oma raide ilman selaimen
      vaaleaa "kehyshaamua" ympäriltä – tausta on läpinäkyvä. */
@@ -428,67 +466,85 @@
     <input type="file" id="fileInput" accept="image/*">
   </div>
 
-  <!-- KEHYS-tilan säätimet -->
-  <div class="panel visible disabled-all" id="panelFrame">
-    <div class="dots" role="group" aria-label="Kehyksen väri">
-      <button class="dot white selected" id="colorWhite" aria-label="Valkoinen kehys" title="Valkoinen" disabled></button>
-      <button class="dot black" id="colorBlack" aria-label="Musta kehys" title="Musta" disabled></button>
-      <div class="picker-wrap">
-        <button class="dot picker" id="framePicker" aria-label="Valitse oma kehysväri" title="Valitse oma kehysväri" disabled>
-          <svg id="framePlusIcon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#6d4aff" stroke-width="2.6" stroke-linecap="round">
-            <line x1="12" y1="4" x2="12" y2="20"></line>
-            <line x1="4" y1="12" x2="20" y2="12"></line>
-          </svg>
-        </button>
-        <input type="color" id="frameColorInput" value="#e03131" aria-label="Valitse oma kehysväri">
-      </div>
-    </div>
-    <div class="slider-label">Kehyksen leveys <span id="frameLabel">10</span></div>
-    <input type="range" id="frameSlider" min="0" max="100" value="10" step="1" disabled>
-  </div>
+  <!-- SÄÄDINALUE: molemmat paneelit jakavat saman paikan -->
+  <div class="controls-stack">
 
-  <!-- TEKSTI-tilan säätimet -->
-  <div class="panel disabled-all" id="panelText">
-    <!-- Pvm- ja Arvot-kytkimet vasemmalla, väripainikkeet oikealla -->
-    <div class="control-row" id="textControlRow">
-      <div class="toggles">
-        <div class="mini-toggle">
-          Pvm
-          <label class="switch">
-            <input type="checkbox" id="dateToggle">
-            <span class="track"></span>
-            <span class="thumb"></span>
-          </label>
-        </div>
-        <div class="mini-toggle">
-          Arvot
-          <label class="switch">
-            <input type="checkbox" id="valuesToggle">
-            <span class="track"></span>
-            <span class="thumb"></span>
-          </label>
-        </div>
-        <span class="unavailable hidden" id="exifUnavailable">Ei saatavilla</span>
-      </div>
-
-      <!-- Väri- ja kokosäätimet piilotetaan, jos exif-dataa ei ole -->
-      <div class="dots" role="group" aria-label="Tekstin väri" style="margin-bottom: 0;" id="textColorRow">
-        <button class="dot auto selected" id="textAuto" title="Automaattinen (kontrasti kehyksen väriin)" disabled>AUTO</button>
+    <!-- KEHYS-tilan säätimet -->
+    <div class="panel visible disabled-all" id="panelFrame">
+      <div class="dots" role="group" aria-label="Kehyksen väri" style="justify-content: center;">
+        <button class="dot white selected" id="colorWhite" aria-label="Valkoinen kehys" title="Valkoinen" disabled></button>
+        <button class="dot black" id="colorBlack" aria-label="Musta kehys" title="Musta" disabled></button>
         <div class="picker-wrap">
-          <button class="dot picker" id="textPicker" aria-label="Valitse oma tekstiväri" title="Valitse oma tekstiväri" disabled>
-            <svg id="textPlusIcon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#6d4aff" stroke-width="2.6" stroke-linecap="round">
+          <button class="dot picker" id="framePicker" aria-label="Valitse oma kehysväri" title="Valitse oma kehysväri" disabled>
+            <svg id="framePlusIcon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#6d4aff" stroke-width="2.6" stroke-linecap="round">
               <line x1="12" y1="4" x2="12" y2="20"></line>
               <line x1="4" y1="12" x2="20" y2="12"></line>
             </svg>
           </button>
-          <input type="color" id="textColorInput" value="#1a1a1a" aria-label="Valitse oma tekstiväri">
+          <input type="color" id="frameColorInput" value="#e03131" aria-label="Valitse oma kehysväri">
         </div>
       </div>
+      <div class="slider-label">Kehyksen leveys <span id="frameLabel">10</span></div>
+      <input type="range" id="frameSlider" min="0" max="100" value="10" step="1" disabled>
     </div>
-    <div id="textSizeRow">
-      <div class="slider-label">Tekstin koko <span id="textSizeLabel">12</span></div>
-      <input type="range" id="textSizeSlider" min="4" max="30" value="12" step="1" disabled>
+
+    <!-- TEKSTI-tilan säätimet -->
+    <div class="panel disabled-all" id="panelText">
+      <!-- Oma teksti -rivi -->
+      <div class="own-text-row">
+        <div class="mini-toggle">
+          Oma teksti
+          <label class="switch">
+            <input type="checkbox" id="ownTextToggle">
+            <span class="track"></span>
+            <span class="thumb"></span>
+          </label>
+        </div>
+        <input type="text" class="text-input" id="ownTextInput"
+               placeholder="Kirjoita teksti…" maxlength="60" disabled>
+      </div>
+
+      <!-- Pvm/Arvot-kytkimet + väripainikkeet -->
+      <div class="control-row" id="textControlRow">
+        <div class="toggles">
+          <div class="mini-toggle" id="dateToggleWrap">
+            Pvm
+            <label class="switch">
+              <input type="checkbox" id="dateToggle">
+              <span class="track"></span>
+              <span class="thumb"></span>
+            </label>
+          </div>
+          <div class="mini-toggle" id="valuesToggleWrap">
+            Arvot
+            <label class="switch">
+              <input type="checkbox" id="valuesToggle">
+              <span class="track"></span>
+              <span class="thumb"></span>
+            </label>
+          </div>
+        </div>
+
+        <div class="dots" role="group" aria-label="Tekstin väri">
+          <button class="dot auto selected" id="textAuto" title="Automaattinen (kontrasti kehyksen väriin)" disabled>AUTO</button>
+          <div class="picker-wrap">
+            <button class="dot picker" id="textPicker" aria-label="Valitse oma tekstiväri" title="Valitse oma tekstiväri" disabled>
+              <svg id="textPlusIcon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#6d4aff" stroke-width="2.6" stroke-linecap="round">
+                <line x1="12" y1="4" x2="12" y2="20"></line>
+                <line x1="4" y1="12" x2="20" y2="12"></line>
+              </svg>
+            </button>
+            <input type="color" id="textColorInput" value="#1a1a1a" aria-label="Valitse oma tekstiväri">
+          </div>
+        </div>
+      </div>
+
+      <div id="textSizeRow">
+        <div class="slider-label">Tekstin koko <span id="textSizeLabel">12</span></div>
+        <input type="range" id="textSizeSlider" min="4" max="30" value="12" step="1" disabled>
+      </div>
     </div>
+
   </div>
 
   <!-- Alatyökalurivi -->
@@ -612,9 +668,6 @@
   var panelFrame = document.getElementById('panelFrame');
   var panelText = document.getElementById('panelText');
   var textBadge = document.getElementById('textBadge');
-  var exifUnavailable = document.getElementById('exifUnavailable');
-  var textColorRow = document.getElementById('textColorRow');
-  var textSizeRow = document.getElementById('textSizeRow');
 
   var frameSlider = document.getElementById('frameSlider');
   var frameLabel = document.getElementById('frameLabel');
@@ -624,8 +677,12 @@
   var framePlusIcon = document.getElementById('framePlusIcon');
   var frameColorInput = document.getElementById('frameColorInput');
 
+  var ownTextToggle = document.getElementById('ownTextToggle');
+  var ownTextInput = document.getElementById('ownTextInput');
   var dateToggle = document.getElementById('dateToggle');
+  var dateToggleWrap = document.getElementById('dateToggleWrap');
   var valuesToggle = document.getElementById('valuesToggle');
+  var valuesToggleWrap = document.getElementById('valuesToggleWrap');
   var textSizeSlider = document.getElementById('textSizeSlider');
   var textSizeLabel = document.getElementById('textSizeLabel');
   var textAutoBtn = document.getElementById('textAuto');
@@ -642,22 +699,27 @@
   var frameColor = '#ffffff';
   var exifData = null;
   var state = {
-    showDate: false,                      // yläreunan päivämäärä
-    showValues: false,                    // alareunan neljä arvoa
-    textSize: 12,                         // oletus 12
+    ownTextOn: false,
+    ownText: '',
+    showDate: false,
+    showValues: false,
+    textSize: 12,
     textColorMode: 'auto'
   };
 
-  // Onko kuvassa lainkaan exif-tietoja?
   function hasAnyExif() {
     if (!exifData) return false;
     return !!(exifData.focal || exifData.aperture ||
               exifData.exposure || exifData.iso);
   }
 
-  // Onko kumpikaan teksti päällä?
-  function anyTextOn() {
+  function anyExifTextOn() {
     return state.showDate || state.showValues;
+  }
+
+  function anyTextOn() {
+    return anyExifTextOn() ||
+           (state.ownTextOn && state.ownText.trim().length > 0);
   }
 
   // ==================== LIUKUSÄÄTIMEN TÄYTTÖOSA ====================
@@ -765,10 +827,10 @@
     panelFrame.classList.toggle('disabled-all', !enabled);
   }
 
-  // Teksti-tila: kytkimet aktivoituvat kuvan latautuessa,
-  // muut tekstin säätimet vasta kun jompikumpi kytkin on
-  // päällä JA exif-dataa on olemassa.
+  // Teksti-tila: oma teksti -kytkin aktivoituu aina kuvan
+  // latautuessa; Pvm/Arvot vain jos exif-dataa löytyy.
   function setTextControlsEnabled(enabled) {
+    ownTextToggle.disabled = !enabled;
     dateToggle.disabled = !enabled || !hasAnyExif();
     valuesToggle.disabled = !enabled || !hasAnyExif();
     panelText.classList.toggle('disabled-all', !enabled);
@@ -776,14 +838,20 @@
   }
 
   function syncTextUi() {
-    var available = hasAnyExif();
-    var on = anyTextOn() && available;
+    var exifOk = hasAnyExif();
+    var on = anyTextOn();
 
-    // "Ei saatavilla" -merkintä ja säätimien piilotus
-    exifUnavailable.classList.toggle('hidden', available);
-    textColorRow.classList.toggle('hidden', !available);
-    textSizeRow.classList.toggle('hidden', !available);
+    // Kun exif-dataa ei ole: kytkinten teksti punainen yliviivattu
+    // (kytkin itsessään harmaa, koska se on disabled) –
+    // "Ei saatavilla" -tekstiä ei enää tarvita ja rivit pysyvät
+    // täsmälleen samalla paikalla.
+    dateToggleWrap.classList.toggle('na', !exifOk);
+    valuesToggleWrap.classList.toggle('na', !exifOk);
 
+    // Tekstikenttä kirjoitettavissa vain kun oma teksti on päällä
+    ownTextInput.disabled = !state.ownTextOn;
+
+    // Väri- ja kokosäätimet kun jokin teksti on päällä
     textSizeSlider.disabled = !on;
     textAutoBtn.disabled = !on;
     textColorInput.disabled = !on;
@@ -793,6 +861,8 @@
   }
 
   // ==================== TILAN VAIHTO ====================
+  // Paneelit on pinottu ruudukkoon, joten kuvan ala pysyy
+  // samana kummassakin tilassa.
   function selectMode(frame) {
     modeFrame.classList.toggle('selected', frame);
     modeText.classList.toggle('selected', !frame);
@@ -803,8 +873,6 @@
   modeText.addEventListener('click', function () { selectMode(false); });
 
   // ==================== KUVAN AVAAMINEN / VAIHTAMINEN ====================
-  // Klikkaus avaa aina tiedostonvalinnan: ensimmäistä kuvaa
-  // ladattaessa tai olemassa olevan kuvan tilalle.
   function openPicker() {
     fileInput.click();
   }
@@ -901,7 +969,6 @@
     return '1/' + Math.round(1 / v) + 's';
   }
 
-  // Puuttuva yksittäinen tieto näkyy viivana "-"
   function exifItems() {
     var ed = exifData || {};
     return [
@@ -913,7 +980,9 @@
   }
 
   function drawExifText(g, W, H, fp) {
-    if (!anyTextOn() || !hasAnyExif() || fp < 4) return;
+    var wantOwn = state.ownTextOn && state.ownText.trim().length > 0;
+    var wantExif = anyExifTextOn() && hasAnyExif();
+    if ((!wantOwn && !wantExif) || fp < 4) return;
 
     var items = exifItems();
 
@@ -926,18 +995,33 @@
     g.fillStyle = effectiveTextColor();
     g.textBaseline = 'middle';
 
-    // Yläreunan päivämäärä: alkaa samasta kohdasta kuin alareunan
-    // ensimmäinen kenttä (sama sijainti riippumatta siitä, onko
-    // arvorivi näkyvissä vai ei).
     var slot = W / items.length;
-    var firstItemLeft = fp + slot / 2 - g.measureText(items[0]).width / 2;
-    if (state.showDate) {
+
+    // Yläreunan exif-päivämäärä: alkaa samasta kohdasta kuin
+    // alareunan ensimmäinen kenttä.
+    if (wantExif && state.showDate) {
+      var firstItemLeft = fp + slot / 2 - g.measureText(items[0]).width / 2;
       g.textAlign = 'left';
       g.fillText(formatDate(exifData ? exifData.dateTime : ''), firstItemLeft, fp / 2);
     }
 
+    // Oma teksti: yläreunaan oikealle, oikea laita samassa
+    // kohdassa kuin alareunan oikeanpuolimmaisen kentän oikea laita.
+    if (wantOwn) {
+      var rightEdge;
+      if (hasAnyExif()) {
+        var last = items[items.length - 1];
+        var lastCenter = fp + slot * (items.length - 1) + slot / 2;
+        rightEdge = lastCenter + g.measureText(last).width / 2;
+      } else {
+        rightEdge = fp + W - fp * 0.35;
+      }
+      g.textAlign = 'right';
+      g.fillText(state.ownText, rightEdge, fp / 2);
+    }
+
     // Alareunan arvot tasaisin välein
-    if (state.showValues) {
+    if (wantExif && state.showValues) {
       g.textAlign = 'center';
       for (var i = 0; i < items.length; i++) {
         g.fillText(items[i], fp + slot * i + slot / 2, H + fp + fp / 2);
@@ -996,7 +1080,8 @@
   var cacheTimer = null;
 
   function exifKey() {
-    return [state.showDate ? 1 : 0, state.showValues ? 1 : 0,
+    return [state.ownTextOn ? 1 : 0, state.ownText,
+            state.showDate ? 1 : 0, state.showValues ? 1 : 0,
             state.textSize, state.textColorMode,
             state.textColorMode === 'custom' ? textColorInput.value : '',
             exifData ? JSON.stringify(exifData) : ''].join('|');
@@ -1082,6 +1167,21 @@
   frameSlider.addEventListener('input', function () {
     updateSliderFill(frameSlider);
     if (!img) return;
+    draw();
+    updateCache();
+  });
+
+  // ==================== OMA TEKSTI ====================
+  ownTextToggle.addEventListener('change', function () {
+    state.ownTextOn = ownTextToggle.checked;
+    syncTextUi();
+    draw();
+    updateCache();
+  });
+
+  ownTextInput.addEventListener('input', function () {
+    state.ownText = ownTextInput.value;
+    syncTextUi();
     draw();
     updateCache();
   });
@@ -1178,9 +1278,10 @@
     cachedDataUrl = null;
     cachedKey = '';
     fileInput.value = '';
-    // Kytkimet palautetaan oletukseen (molemmat pois)
+    state.ownTextOn = false;
     state.showDate = false;
     state.showValues = false;
+    ownTextToggle.checked = false;
     dateToggle.checked = false;
     valuesToggle.checked = false;
     canvas.classList.add('hidden');
