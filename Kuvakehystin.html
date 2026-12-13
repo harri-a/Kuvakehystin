@@ -88,7 +88,10 @@
   .panel.visible { visibility: visible; }
   .panel.disabled-all { opacity: 0.35; pointer-events: none; }
 
-  /* Oma teksti -rivi: kytkin + tekstinsyöttökenttä */
+  /* Oma teksti -rivi: kytkin + tekstinsyöttökenttä.
+     Kehys-paneelissa saman rivin näkymätön kaksoiskappale
+     pitää väririvin ja liukusäätimen samalla tasolla kuin
+     teksti-paneelissa. */
   .own-text-row {
     display: flex;
     align-items: center;
@@ -96,6 +99,7 @@
     margin-bottom: 10px;
     flex-wrap: wrap;
   }
+  .own-text-row.ghost { visibility: hidden; pointer-events: none; }
   .mini-toggle {
     display: flex;
     align-items: center;
@@ -104,6 +108,10 @@
     font-weight: 700;
     color: #2d2350;
     flex-shrink: 0;
+  }
+  .mini-toggle.na {
+    color: #e03131;
+    text-decoration: line-through;
   }
   .text-input {
     flex: 1 1 auto;
@@ -125,7 +133,8 @@
     cursor: default;
   }
 
-  /* Pvm/Arvot-kytkimet + väripainikkeet samalla rivillä */
+  /* Väripainikerivi: reunatyylinapit vasemmalla,
+     väripainikkeet oikealla. */
   .control-row {
     display: flex;
     align-items: center;
@@ -140,12 +149,38 @@
     gap: 16px;
   }
 
-  /* Kun exif-dataa ei ole: kytkinnan punainen yliviivattu
-     teksti harmaalla pohjalla – rivit pysyvät paikallaan. */
-  .mini-toggle.na {
-    color: #e03131;
-    text-decoration: line-through;
+  /* Reunatyylinapit: pyöreät, ohut kuvakeviiva */
+  .styles {
+    display: flex;
+    align-items: center;
+    gap: 12px;
   }
+  .style-btn {
+    width: 44px; height: 44px;
+    border-radius: 50%;
+    border: 2px solid #d5cef5;
+    background: #ffffff;
+    cursor: pointer;
+    padding: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: border-color 0.15s, box-shadow 0.15s, background 0.15s, transform 0.1s;
+    flex-shrink: 0;
+  }
+  .style-btn:active { transform: scale(0.94); }
+  .style-btn:disabled {
+    opacity: 0.35;
+    cursor: default;
+  }
+  .style-btn:disabled:active { transform: none; }
+  .style-btn.selected {
+    border-color: #6d4aff;
+    box-shadow: 0 0 0 3px rgba(109,74,255,0.25);
+    background: #f1ecff;
+  }
+  .style-btn svg { display: block; }
+  .style-btn .stroke { stroke: #6d4aff; stroke-width: 1.5; fill: none; }
 
   /* Väripainikkeet */
   .dots {
@@ -230,7 +265,6 @@
   .switch input:checked ~ .track { background: #6d4aff; }
   .switch input:checked ~ .thumb { left: 18px; }
   .switch input:disabled { cursor: default; }
-  /* Estetty kytkin harmaana */
   .switch input:disabled ~ .track { background: #dcd6ee; }
 
   /* Liukusäätimet: oma raide ilman selaimen
@@ -353,7 +387,7 @@
   }
   .tb.save { background: #6d4aff; }
 
-  button:not(.tb):not(.dot) {
+  button:not(.tb):not(.dot):not(.style-btn) {
     background: #6d4aff;
     color: #fff;
     border: none;
@@ -365,7 +399,7 @@
     transition: background 0.15s, transform 0.1s;
     font-family: inherit;
   }
-  button:not(.tb):not(.dot):hover { background: #5936e6; }
+  button:not(.tb):not(.dot):not(.style-btn):hover { background: #5936e6; }
   button.danger { background: #e03131 !important; }
   button.danger:hover { background: #c92a2a !important; }
   button.success { background: #2f9e44 !important; }
@@ -469,23 +503,61 @@
   <!-- SÄÄDINALUE: molemmat paneelit jakavat saman paikan -->
   <div class="controls-stack">
 
-    <!-- KEHYS-tilan säätimet -->
+    <!-- KEHYS-tilan säätimet:
+         reunatyylinapit vasemmalla, väripainikkeet oikealla.
+         Ylin rivi on näkymätön väli (sama tila kuin Oma teksti
+         -rivillä), jotta tasaus täsmää. -->
     <div class="panel visible disabled-all" id="panelFrame">
-      <div class="dots" role="group" aria-label="Kehyksen väri" style="justify-content: center;">
-        <button class="dot white selected" id="colorWhite" aria-label="Valkoinen kehys" title="Valkoinen" disabled></button>
-        <button class="dot black" id="colorBlack" aria-label="Musta kehys" title="Musta" disabled></button>
-        <div class="picker-wrap">
-          <button class="dot picker" id="framePicker" aria-label="Valitse oma kehysväri" title="Valitse oma kehysväri" disabled>
-            <svg id="framePlusIcon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#6d4aff" stroke-width="2.6" stroke-linecap="round">
-              <line x1="12" y1="4" x2="12" y2="20"></line>
-              <line x1="4" y1="12" x2="20" y2="12"></line>
+      <div class="own-text-row ghost" aria-hidden="true">
+        <div class="mini-toggle">Oma teksti
+          <label class="switch"><input type="checkbox" disabled><span class="track"></span><span class="thumb"></span></label>
+        </div>
+        <input type="text" class="text-input" disabled tabindex="-1">
+      </div>
+
+      <div class="control-row">
+        <div class="styles" role="group" aria-label="Kehyksen reunat">
+          <!-- Terävät kulmat -->
+          <button class="style-btn selected" id="cornerSharp"
+                  aria-label="Terävät kulmat" title="Terävät kulmat" disabled>
+            <svg width="24" height="24" viewBox="0 0 24 24">
+              <rect class="stroke" x="4.5" y="4.5" width="15" height="15"></rect>
             </svg>
           </button>
-          <input type="color" id="frameColorInput" value="#e03131" aria-label="Valitse oma kehysväri">
+          <!-- Pyöristetyt kulmat (sisäreuna) -->
+          <button class="style-btn" id="cornerRounded"
+                  aria-label="Pyöristetyt kulmat" title="Pyöristetyt kulmat" disabled>
+            <svg width="24" height="24" viewBox="0 0 24 24">
+              <rect class="stroke" x="4.5" y="4.5" width="15" height="15" rx="4.5"></rect>
+            </svg>
+          </button>
+          <!-- Polaroid-kehys (alareuna 4× paksumpi) -->
+          <button class="style-btn" id="polaroidBtn"
+                  aria-label="Polaroid-kehys" title="Polaroid-kehys" disabled>
+            <svg width="24" height="24" viewBox="0 0 24 24">
+              <rect class="stroke" x="4.5" y="4.5" width="15" height="15"></rect>
+              <line class="stroke" x1="4.5" y1="16.5" x2="19.5" y2="16.5" stroke-width="2.4"></line>
+            </svg>
+          </button>
+        </div>
+
+        <div class="dots" role="group" aria-label="Kehyksen väri">
+          <button class="dot white selected" id="colorWhite" aria-label="Valkoinen kehys" title="Valkoinen" disabled></button>
+          <button class="dot black" id="colorBlack" aria-label="Musta kehys" title="Musta" disabled></button>
+          <div class="picker-wrap">
+            <button class="dot picker" id="framePicker" aria-label="Valitse oma kehysväri" title="Valitse oma kehysväri" disabled>
+              <svg id="framePlusIcon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#6d4aff" stroke-width="2.6" stroke-linecap="round">
+                <line x1="12" y1="4" x2="12" y2="20"></line>
+                <line x1="4" y1="12" x2="20" y2="12"></line>
+              </svg>
+            </button>
+            <input type="color" id="frameColorInput" value="#e03131" aria-label="Valitse oma kehysväri">
+          </div>
         </div>
       </div>
-      <div class="slider-label">Kehyksen leveys <span id="frameLabel">10</span></div>
-      <input type="range" id="frameSlider" min="0" max="100" value="10" step="1" disabled>
+
+      <div class="slider-label">Kehyksen leveys <span id="frameLabel">12</span></div>
+      <input type="range" id="frameSlider" min="0" max="100" value="12" step="1" disabled>
     </div>
 
     <!-- TEKSTI-tilan säätimet -->
@@ -540,8 +612,8 @@
       </div>
 
       <div id="textSizeRow">
-        <div class="slider-label">Tekstin koko <span id="textSizeLabel">12</span></div>
-        <input type="range" id="textSizeSlider" min="4" max="30" value="12" step="1" disabled>
+        <div class="slider-label">Tekstin koko <span id="textSizeLabel">14</span></div>
+        <input type="range" id="textSizeSlider" min="4" max="30" value="14" step="1" disabled>
       </div>
     </div>
 
@@ -671,6 +743,9 @@
 
   var frameSlider = document.getElementById('frameSlider');
   var frameLabel = document.getElementById('frameLabel');
+  var cornerSharpBtn = document.getElementById('cornerSharp');
+  var cornerRoundedBtn = document.getElementById('cornerRounded');
+  var polaroidBtn = document.getElementById('polaroidBtn');
   var colorWhiteBtn = document.getElementById('colorWhite');
   var colorBlackBtn = document.getElementById('colorBlack');
   var framePickerBtn = document.getElementById('framePicker');
@@ -697,13 +772,16 @@
   var img = null;
   var MAX_PREVIEW_DIM = 1600;
   var frameColor = '#ffffff';
+  var cornerRounded = false;
+  var polaroid = false;
+  var POLAROID_BOTTOM_MULT = 4;
   var exifData = null;
   var state = {
     ownTextOn: false,
     ownText: '',
     showDate: false,
     showValues: false,
-    textSize: 12,
+    textSize: 14,
     textColorMode: 'auto'
   };
 
@@ -732,6 +810,47 @@
   }
   updateSliderFill(frameSlider);
   updateSliderFill(textSizeSlider);
+
+  // ==================== PYÖRISTETTY SUORAKULMIO ====================
+  function roundedRectPath(g, x, y, w, h, r) {
+    r = Math.max(0, Math.min(r, w / 2, h / 2));
+    g.beginPath();
+    g.moveTo(x + r, y);
+    g.lineTo(x + w - r, y);
+    g.arcTo(x + w, y, x + w, y + r, r);
+    g.lineTo(x + w, y + h - r);
+    g.arcTo(x + w, y + h, x + w - r, y + h, r);
+    g.lineTo(x + r, y + h);
+    g.arcTo(x, y + h, x, y + h - r, r);
+    g.lineTo(x, y + r);
+    g.arcTo(x, y, x + r, y, r);
+    g.closePath();
+  }
+
+  function innerRadius(fp) {
+    return fp * 0.35;
+  }
+
+  // ==================== KEHYKSEN PIIRTO ====================
+  // Ulkoreuna aina terävä. fp = ylä/sivureunojen paksuus,
+  // fpB = alareunan paksuus (polaroidissa 4 × fp).
+  function drawFramedImage(g, img, w, h, fp, fpB) {
+    var W = w + fp * 2;
+    var H = h + fp + fpB;
+
+    g.fillStyle = frameColor;
+    g.fillRect(0, 0, W, H);
+
+    if (cornerRounded && fp > 0) {
+      g.save();
+      roundedRectPath(g, fp, fp, w, h, innerRadius(fp));
+      g.clip();
+      g.drawImage(img, fp, fp, w, h);
+      g.restore();
+    } else {
+      g.drawImage(img, fp, fp, w, h);
+    }
+  }
 
   // ==================== EXIF-JÄSENNYS (JPEG, ilman kirjastoa) ====================
   function parseExif(buffer) {
@@ -805,7 +924,6 @@
     return (Object.keys(out).length ? out : null);
   }
 
-  // Päivämäärä ilman kellonaikaa
   function formatDate(s) {
     if (!s) return '-';
     var mt = /^(\d{4}):(\d{2}):(\d{2})/.exec(s);
@@ -819,6 +937,9 @@
     resetBtn.disabled = !enabled;
     modeFrame.disabled = !enabled;
     modeText.disabled = !enabled;
+    cornerSharpBtn.disabled = !enabled;
+    cornerRoundedBtn.disabled = !enabled;
+    polaroidBtn.disabled = !enabled;
     colorWhiteBtn.disabled = !enabled;
     colorBlackBtn.disabled = !enabled;
     frameColorInput.disabled = !enabled;
@@ -827,8 +948,6 @@
     panelFrame.classList.toggle('disabled-all', !enabled);
   }
 
-  // Teksti-tila: oma teksti -kytkin aktivoituu aina kuvan
-  // latautuessa; Pvm/Arvot vain jos exif-dataa löytyy.
   function setTextControlsEnabled(enabled) {
     ownTextToggle.disabled = !enabled;
     dateToggle.disabled = !enabled || !hasAnyExif();
@@ -841,17 +960,11 @@
     var exifOk = hasAnyExif();
     var on = anyTextOn();
 
-    // Kun exif-dataa ei ole: kytkinten teksti punainen yliviivattu
-    // (kytkin itsessään harmaa, koska se on disabled) –
-    // "Ei saatavilla" -tekstiä ei enää tarvita ja rivit pysyvät
-    // täsmälleen samalla paikalla.
     dateToggleWrap.classList.toggle('na', !exifOk);
     valuesToggleWrap.classList.toggle('na', !exifOk);
 
-    // Tekstikenttä kirjoitettavissa vain kun oma teksti on päällä
     ownTextInput.disabled = !state.ownTextOn;
 
-    // Väri- ja kokosäätimet kun jokin teksti on päällä
     textSizeSlider.disabled = !on;
     textAutoBtn.disabled = !on;
     textColorInput.disabled = !on;
@@ -861,8 +974,6 @@
   }
 
   // ==================== TILAN VAIHTO ====================
-  // Paneelit on pinottu ruudukkoon, joten kuvan ala pysyy
-  // samana kummassakin tilassa.
   function selectMode(frame) {
     modeFrame.classList.toggle('selected', frame);
     modeText.classList.toggle('selected', !frame);
@@ -912,7 +1023,6 @@
     newImg.onload = function () {
       img = newImg;
       URL.revokeObjectURL(url);
-      // Exif luetaan aina uudelleen (vain JPEG)
       if (file.type === 'image/jpeg') {
         file.arrayBuffer().then(function (buf) {
           exifData = parseExif(buf);
@@ -948,8 +1058,20 @@
   function framePxFull(pct) {
     return Math.round(diagonal() * pct / 100);
   }
+  function bottomThickness(fp) {
+    return polaroid ? fp * POLAROID_BOTTOM_MULT : fp;
+  }
 
   // ==================== TEKSTIN PIIRTO ====================
+  // KIINTEÄ ETÄISYYS KUVAAN (tiiviimpi): tekstin lähin reuna
+  // on vain n. 15 % rivikorkeudesta kuvan reunasta – sama
+  // tiiviys kuin edellisessä versiossa. Etäisyys pysyy
+  // vakiona riippumatta kehyksen paksuudesta, ja ohuella
+  // kehyksellä teksti rajataan kehykseen (ei vuoda kuvalle).
+  function fixedTextGap(fs) {
+    return fs * 0.15;
+  }
+
   function hexToRgb(hex) {
     return [
       parseInt(hex.slice(1, 3), 16),
@@ -979,7 +1101,7 @@
     ];
   }
 
-  function drawExifText(g, W, H, fp) {
+  function drawExifText(g, W, H, fp, fpB) {
     var wantOwn = state.ownTextOn && state.ownText.trim().length > 0;
     var wantExif = anyExifTextOn() && hasAnyExif();
     if ((!wantOwn && !wantExif) || fp < 4) return;
@@ -988,8 +1110,11 @@
 
     var diag = Math.sqrt(W * W + H * H);
     var fs = diag * 0.0124 * (state.textSize / 10);
-    fs = Math.min(fs, fp * 1.15);
     fs = Math.max(fs, 6);
+
+    var gap = fixedTextGap(fs);
+    var topSpace = fp - fs / 2 - gap;      // tila yläreunasta tekstiin
+    if (topSpace < 0) fs = Math.max(6, (fp - gap) * 2);
 
     g.font = '500 ' + fs.toFixed(1) + 'px "Segoe UI", system-ui, sans-serif';
     g.fillStyle = effectiveTextColor();
@@ -997,16 +1122,19 @@
 
     var slot = W / items.length;
 
-    // Yläreunan exif-päivämäärä: alkaa samasta kohdasta kuin
-    // alareunan ensimmäinen kenttä.
+    // Ylärivin keskikohta: kuvan yläreunan YLÄPUOLELLA
+    // tiiviillä välimatkalla gap + puolet rivikorkeudesta
+    var topY = fp - gap - fs / 2;
+    if (topY < fs / 2) topY = fs / 2;      // ei vuoda canvasin yläreunan yli
+
+    // Yläreunan päivämäärä (sama vasen asema kuin ennen)
     if (wantExif && state.showDate) {
       var firstItemLeft = fp + slot / 2 - g.measureText(items[0]).width / 2;
       g.textAlign = 'left';
-      g.fillText(formatDate(exifData ? exifData.dateTime : ''), firstItemLeft, fp / 2);
+      g.fillText(formatDate(exifData ? exifData.dateTime : ''), firstItemLeft, topY);
     }
 
-    // Oma teksti: yläreunaan oikealle, oikea laita samassa
-    // kohdassa kuin alareunan oikeanpuolimmaisen kentän oikea laita.
+    // Oma teksti yläreunan oikealla
     if (wantOwn) {
       var rightEdge;
       if (hasAnyExif()) {
@@ -1017,14 +1145,18 @@
         rightEdge = fp + W - fp * 0.35;
       }
       g.textAlign = 'right';
-      g.fillText(state.ownText, rightEdge, fp / 2);
+      g.fillText(state.ownText, rightEdge, topY);
     }
 
-    // Alareunan arvot tasaisin välein
+    // Alarivi: kuvan alareunan ALAPUOLLELLE samalla
+    // tiiviillä välimatkalla (peilattu)
     if (wantExif && state.showValues) {
       g.textAlign = 'center';
+      var y = fp + H + gap + fs / 2;
+      var maxBottom = fp + H + fpB - fs / 2;
+      if (y > maxBottom) y = maxBottom;
       for (var i = 0; i < items.length; i++) {
-        g.fillText(items[i], fp + slot * i + slot / 2, H + fp + fp / 2);
+        g.fillText(items[i], fp + slot * i + slot / 2, y);
       }
     }
   }
@@ -1038,14 +1170,13 @@
     var w = Math.round(img.naturalWidth * scale);
     var h = Math.round(img.naturalHeight * scale);
     var framePx = Math.round(diagonal() * scale * pct / 100);
+    var framePxB = bottomThickness(framePx);
 
     canvas.width = w + framePx * 2;
-    canvas.height = h + framePx * 2;
+    canvas.height = h + framePx + framePxB;
 
-    ctx.fillStyle = frameColor;
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(img, framePx, framePx, w, h);
-    drawExifText(ctx, w, h, framePx);
+    drawFramedImage(ctx, img, w, h, framePx, framePxB);
+    drawExifText(ctx, w, h, framePx, framePxB);
 
     frameLabel.textContent = frameSlider.value;
     textSizeLabel.textContent = textSizeSlider.value;
@@ -1056,13 +1187,12 @@
     var pct = framePct();
     var out = document.createElement('canvas');
     var fp = framePxFull(pct);
+    var fpB = bottomThickness(fp);
     out.width = img.naturalWidth + fp * 2;
-    out.height = img.naturalHeight + fp * 2;
+    out.height = img.naturalHeight + fp + fpB;
     var octx = out.getContext('2d');
-    octx.fillStyle = frameColor;
-    octx.fillRect(0, 0, out.width, out.height);
-    octx.drawImage(img, fp, fp);
-    drawExifText(octx, img.naturalWidth, img.naturalHeight, fp);
+    drawFramedImage(octx, img, img.naturalWidth, img.naturalHeight, fp, fpB);
+    drawExifText(octx, img.naturalWidth, img.naturalHeight, fp, fpB);
     return out;
   }
 
@@ -1087,7 +1217,9 @@
             exifData ? JSON.stringify(exifData) : ''].join('|');
   }
   function cacheKey() {
-    return framePct() + '|' + frameColor + '|' + exifKey();
+    return framePct() + '|' + frameColor + '|' +
+           (cornerRounded ? 'r' : 's') + '|' +
+           (polaroid ? 'p' : '-') + '|' + exifKey();
   }
 
   function updateCache() {
@@ -1125,6 +1257,38 @@
   overlayClose.addEventListener('click', function () {
     saveOverlay.classList.add('hidden');
     overlayImg.src = '';
+  });
+
+  // ==================== KULKIEN TYYLI ====================
+  function updateCornerSelection() {
+    cornerSharpBtn.classList.toggle('selected', !cornerRounded);
+    cornerRoundedBtn.classList.toggle('selected', cornerRounded);
+  }
+
+  cornerSharpBtn.addEventListener('click', function () {
+    cornerRounded = false;
+    updateCornerSelection();
+    draw();
+    updateCache();
+  });
+
+  cornerRoundedBtn.addEventListener('click', function () {
+    cornerRounded = true;
+    updateCornerSelection();
+    draw();
+    updateCache();
+  });
+
+  // ==================== POLAROID ====================
+  function updatePolaroidSelection() {
+    polaroidBtn.classList.toggle('selected', polaroid);
+  }
+
+  polaroidBtn.addEventListener('click', function () {
+    polaroid = !polaroid;
+    updatePolaroidSelection();
+    draw();
+    updateCache();
   });
 
   // ==================== KEHYKSEN VÄRI ====================
