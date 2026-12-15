@@ -9,6 +9,7 @@
 <title>Kuvakehystin</title>
 <link id="touchIcon" rel="apple-touch-icon" href="">
 <link id="favIcon" rel="icon" href="">
+<link rel="manifest" href="manifest.json">
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   /* Sovellus on aina yhden ruudun kokoinen: ei vieritystä */
@@ -689,6 +690,15 @@
 (function () {
   'use strict';
 
+  // ==================== SERVICE WORKER ====================
+  // Rekisteröidään vain, kun sivu on ladattu verkosta
+  // (http/https) – esikatselussa tai file: -osoitteessa
+  // se hyppyisi turhaan kiinni.
+  if ('serviceWorker' in navigator &&
+      location.protocol === 'https:' || location.protocol === 'http:') {
+    navigator.serviceWorker.register('sw.js').catch(function () {});
+  }
+
   // ==================== SOVELLUSKUVAKE ====================
   (function makeAppIcon() {
     var c = document.createElement('canvas');
@@ -1259,7 +1269,7 @@
     overlayImg.src = '';
   });
 
-  // ==================== KULKIEN TYYLI ====================
+  // ==================== KULMIEN TYYLI ====================
   function updateCornerSelection() {
     cornerSharpBtn.classList.toggle('selected', !cornerRounded);
     cornerRoundedBtn.classList.toggle('selected', cornerRounded);
