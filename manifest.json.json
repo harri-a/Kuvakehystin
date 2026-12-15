@@ -1,0 +1,15 @@
+{
+  "name": "Kuvakehystin",
+  "short_name": "Kuvakehystin",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#fafafa",
+  "theme_color": "#6d4aff",
+  "icons": [
+    {
+      "src": "kuvake.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    }
+  ]
+}
